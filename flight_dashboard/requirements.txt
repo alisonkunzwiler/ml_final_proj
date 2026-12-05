@@ -1,0 +1,6 @@
+streamlit>=1.50
+xgboost>=3.4          # model is saved with 3.4; older versions may not read it
+pandas>=2.0
+numpy
+altair>=5
+pyarrow
