@@ -77,6 +77,15 @@ and `wx_eda_*.csv`. It uses the same split as `modeling.ipynb` and, when the fra
 flights as the original export, scores the original model on the same test set for a fair
 "without vs. with weather" comparison. Pass `sample=200_000` for a quick trial run.
 
+To add the notebook's feature-selected **logistic regression + weather** to the **Model comparison** tab,
+run the next cell too. It doesn't retrain anything; it saves that model's test-set metrics and ROC curve
+into `weather_meta.json`:
+
+```python
+from export_weather_artifacts import add_weather_logit
+add_weather_logit(y_prob, y_test, selected_features, out_dir="flight_dashboard/artifacts")
+```
+
 ## 2. Run locally
 
 ```bash

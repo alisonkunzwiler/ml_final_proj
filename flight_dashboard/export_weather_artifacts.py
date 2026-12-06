@@ -40,6 +40,7 @@ MODEL_FILE = "xgb_d8_weather.json.xz"
 BASE_MODEL_FILE = "xgb_d8.json.xz"
 NO_WX = "XGBoost depth 8 (no weather)"
 WITH_WX = "XGBoost depth 8 + weather"
+LOGIT_WX = "Logistic regression + weather (selected features)"
 
 
 def _compressed_model(booster) -> bytes:
@@ -109,6 +110,9 @@ def export_weather_artifacts(
     n_estimators: int = 2000,
     max_mb: float = 45.0,
     sample: int | None = None,
+    logit_proba=None,
+    logit_y_test=None,
+    logit_features: list[str] | None = None,
 ) -> None:
     """
     df               the notebook's flight frame after the weather join: needs origin_*/dest_* weather
@@ -118,6 +122,10 @@ def export_weather_artifacts(
     cluster_summary  optional: the K-means cluster table from the notebook, shown in the Explore tab
     n_estimators     maximum trees (early stopping usually ends sooner)
     sample           optional: train on a random subset of N flights (faster; for a quick test run)
+    logit_proba      optional: the notebook's feature-selected weather logistic regression test-set
+                     probabilities (`y_prob`). Its split matches this one, so it joins the comparison.
+    logit_y_test     optional: the notebook's `y_test`, used to check the test sets line up
+    logit_features   optional: the features it kept (`selected_features`), shown in the dashboard
     """
     import xgboost as xgb
     from sklearn.isotonic import IsotonicRegression
@@ -265,4 +273,57 @@ def export_weather_artifacts(
     if cluster_summary is not None:
         cluster_summary.reset_index().round(2).to_csv(out / "wx_eda_clusters.csv", index=False)
 
+    if logit_proba is not None and logit_y_test is not None and not sample:
+        if len(logit_y_test) == len(y_test) and np.array_equal(np.asarray(logit_y_test), y_test.to_numpy()):
+            add_weather_logit(logit_proba, logit_y_test, logit_features, out_dir=out)
+        else:
+            print("  Skipping the logistic regression: its test set doesn't line up with this one.")
     print(f"Wrote weather artifacts to {out.resolve()}")
+
+
+def _metrics_and_roc(y_true, s):
+    from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, precision_score,
+                                 recall_score, roc_auc_score, roc_curve)
+    c = (s >= 0.5).astype(int)
+    metrics = {"ROC AUC": roc_auc_score(y_true, s), "Accuracy": accuracy_score(y_true, c),
+               "Precision": precision_score(y_true, c, zero_division=0), "Recall": recall_score(y_true, c),
+               "F1": f1_score(y_true, c), "Avg precision": average_precision_score(y_true, s)}
+    fpr, tpr, _ = roc_curve(y_true, s)
+    idx = np.unique(np.linspace(0, len(fpr) - 1, 300).astype(int))
+    return ({k: round(float(v), 4) for k, v in metrics.items()},
+            {"fpr": fpr[idx].round(4).tolist(), "tpr": tpr[idx].round(4).tolist()})
+
+
+def add_weather_logit(
+    logit_proba,
+    logit_y_test,
+    logit_features: list[str] | None = None,
+    out_dir: str | Path = "flight_dashboard/artifacts",
+) -> None:
+    """Add the notebook's feature-selected weather logistic regression to the Model comparison tab,
+    WITHOUT retraining anything: appends its test-set metrics and ROC curve to weather_meta.json.
+
+    logit_proba     test-set probabilities (`y_prob` in modeling_weather.ipynb)
+    logit_y_test    the matching labels (`y_test`). The notebook splits the same flights with the same
+                    80/20 stratified split (random_state=42) as the XGBoost models, so the test sets match.
+    logit_features  the features it kept (`selected_features`)
+    """
+    path = Path(out_dir) / "weather_meta.json"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: run export_weather_artifacts first.")
+    meta = json.loads(path.read_text())
+    y = np.asarray(logit_y_test)
+    p = np.asarray(logit_proba, dtype=float)
+    if len(y) != len(p):
+        raise ValueError(f"{len(p):,} probabilities but {len(y):,} labels.")
+    expected = int(round(meta["n_trained_on"] * 0.2))
+    if abs(len(y) - expected) > 1:
+        raise ValueError(f"Test set has {len(y):,} flights; the weather XGBoost's has about {expected:,}, "
+                         "so they aren't the same split.")
+    metrics, roc = _metrics_and_roc(y, p)
+    for row, v in metrics.items():
+        meta["model_table"].setdefault(LOGIT_WX, {})[row] = v
+    meta["roc"][LOGIT_WX] = roc
+    meta["logit_features"] = list(logit_features) if logit_features is not None else None
+    path.write_text(json.dumps(meta, indent=1))
+    print(f"Added {LOGIT_WX} to {path} (ROC AUC {metrics['ROC AUC']:.4f})")
