@@ -137,6 +137,9 @@ if HAS_WX:
 # Condition label -> model column suffix. Order = priority when several are picked (most severe first).
 WX_CONDS = {"Thunderstorm": "wx_thunderstorm", "Freezing precip": "wx_freezing_precip",
             "Snow": "wx_snow", "Fog": "wx_fog", "Rain": "wx_rain"}
+# Model names as written by export_weather_artifacts.py
+WX_NO, WX_WITH = "XGBoost depth 8 (no weather)", "XGBoost depth 8 + weather"
+WX_LOGIT = "Logistic regression + weather (selected features)"
 WX_EXPORT_HELP = """
 The weather model hasn't been exported yet. At the end of `modeling_weather.ipynb` (after the cells that
 join origin/destination weather onto `df`), run the **Export weather model for the dashboard** cell:
@@ -447,9 +450,8 @@ with tab_weather:
         st.divider()
         st.subheader("Does knowing the weather make the model better?")
         wt = pd.DataFrame(wx_meta["model_table"])
-        wnames = list(wt.columns)
-        with_name = next(n for n in wnames if "weather" in n and "no weather" not in n)
-        no_name = next((n for n in wnames if "no weather" in n), None)
+        wt = wt[[n for n in (WX_NO, WX_WITH) if n in wt.columns]]  # this section compares the two XGBoosts
+        with_name, no_name = WX_WITH, (WX_NO if WX_NO in wt.columns else None)
         k1, k2, k3 = st.columns(3)
         if no_name:
             k1.metric("No weather · ROC AUC", f"{wt.loc['ROC AUC', no_name]:.3f}")
@@ -472,7 +474,7 @@ with tab_weather:
         m_left, m_right = st.columns([1.2, 1], gap="large")
         with m_left:
             rr = [{"model": n, "fpr": a, "tpr": b}
-                  for n, v in wx_meta["roc"].items() for a, b in zip(v["fpr"], v["tpr"])]
+                  for n, v in wx_meta["roc"].items() if n in wt.columns for a, b in zip(v["fpr"], v["tpr"])]
             roc_w = alt.Chart(pd.DataFrame(rr)).mark_line().encode(
                 x=alt.X("fpr:Q", title="False positive rate"), y=alt.Y("tpr:Q", title="True positive rate"),
                 color=alt.Color("model:N", title=None, scale=alt.Scale(range=[MUTED, ACCENT]),
@@ -563,6 +565,90 @@ with tab_models:
                      width="stretch")
         st.caption("Logistic regression with one-hot airports vs. 3 size bins vs. no airport information. "
                    "Airport identity adds a little, but far less than interactions do.")
+
+    # ----------------------------------------------------------------------- weather models
+    st.divider()
+    st.subheader("🌦️ What happens when we add weather?")
+    if not HAS_WX:
+        st.info(WX_EXPORT_HELP)
+    else:
+        wt_all = pd.DataFrame(wx_meta["model_table"])
+        same_test = WX_NO in wt_all.columns  # weather export scored the original model on the same test set
+        wx_cols = [n for n in (WX_LOGIT, WX_WITH) if n in wt_all.columns]
+        has_logit = WX_LOGIT in wx_cols
+
+        cols = st.columns(4 if has_logit else 2)
+        if has_logit:
+            cols[0].metric("Logistic regression · ROC AUC", f"{mt.loc['ROC AUC', lr]:.3f}")
+            cols[1].metric("Logistic + weather · ROC AUC", f"{wt_all.loc['ROC AUC', WX_LOGIT]:.3f}",
+                           delta=f"{wt_all.loc['ROC AUC', WX_LOGIT] - mt.loc['ROC AUC', lr]:+.3f} vs logistic")
+        cols[-2].metric("XGBoost depth 8 · ROC AUC", f"{mt.loc['ROC AUC', d8]:.3f}")
+        cols[-1].metric("XGBoost depth 8 + weather · ROC AUC", f"{wt_all.loc['ROC AUC', WX_WITH]:.3f}",
+                        delta=f"{wt_all.loc['ROC AUC', WX_WITH] - mt.loc['ROC AUC', d8]:+.3f} vs depth 8")
+
+        logit_txt = (
+            "- **Logistic regression + weather** (from `modeling_weather.ipynb`): class-weighted logistic "
+            "regression on flight and weather features, trimmed by backward feature elimination to the "
+            f"{len(wx_meta['logit_features'] or [])} most useful: "
+            + ", ".join(f"`{f}`" for f in (wx_meta["logit_features"] or [])) + ".\n"
+        ) if has_logit else ""
+        st.markdown(
+            "Two weather-aware models, each compared with its no-weather counterpart above:\n\n"
+            + logit_txt +
+            "- **XGBoost depth 8 + weather**: the depth-8 model above, with the same settings and flight "
+            f"features plus {len(wx_meta['weather_features'])} weather features (conditions, wind, "
+            "visibility, cloud ceiling, precipitation and temperature at both airports, observed up to 3 hours "
+            "before scheduled departure). This is the model behind the **Predict with weather** tab."
+        )
+
+        if same_test:
+            combined = pd.concat([mt, wt_all[wx_cols]], axis=1)
+            roc_src = {**meta["roc"], **{n: wx_meta["roc"][n] for n in wx_cols}}
+        else:
+            combined = wt_all[wx_cols]
+            roc_src = {n: wx_meta["roc"][n] for n in wx_cols}
+        combined = combined.loc[[r for r in mt.index if r in combined.index]]
+
+        wl, wr = st.columns([1.2, 1], gap="large")
+        with wl:
+            rows = [{"model": n, "fpr": a, "tpr": b, "weather": "With weather" if n in wx_cols else "No weather"}
+                    for n, v in roc_src.items() for a, b in zip(v["fpr"], v["tpr"])]
+            roc_all = alt.Chart(pd.DataFrame(rows)).mark_line().encode(
+                x=alt.X("fpr:Q", title="False positive rate"), y=alt.Y("tpr:Q", title="True positive rate"),
+                color=alt.Color("model:N", title=None, legend=alt.Legend(orient="bottom", direction="vertical")),
+                strokeDash=alt.StrokeDash("weather:N", title=None, sort=["With weather", "No weather"],
+                                          scale=alt.Scale(range=[[1, 0], [5, 4]])),
+            )
+            diag_all = alt.Chart(pd.DataFrame({"x": [0, 1], "y": [0, 1]})).mark_line(
+                strokeDash=[2, 2], color=MUTED).encode(x="x:Q", y="y:Q")
+            st.markdown("##### ROC curves (test set)")
+            st.altair_chart((roc_all + diag_all).properties(height=380), width="stretch")
+            st.caption("Solid = uses weather, dashed = doesn't.")
+        with wr:
+            st.markdown("##### ROC AUC by model")
+            auc = pd.DataFrame({"model": combined.columns, "auc": combined.loc["ROC AUC"].values})
+            auc["weather"] = np.where(auc["model"].isin(wx_cols), "With weather", "No weather")
+            lo = max(0.5, float(auc["auc"].min()) - 0.03)
+            st.altair_chart(alt.Chart(auc).mark_bar().encode(
+                x=alt.X("auc:Q", title="ROC AUC", scale=alt.Scale(domain=[lo, 1.0 if auc["auc"].max() > 0.95 else
+                                                                         round(float(auc["auc"].max()) + 0.03, 2)])),
+                y=alt.Y("model:N", sort="x", title=None, axis=alt.Axis(labelLimit=260)),
+                color=alt.Color("weather:N", title=None, scale=alt.Scale(domain=["No weather", "With weather"],
+                                                                         range=[MUTED, ACCENT]),
+                                legend=alt.Legend(orient="bottom")),
+                tooltip=["model", alt.Tooltip("auc:Q", title="ROC AUC", format=".3f")],
+            ).properties(height=260), width="stretch")
+            st.caption(f"Axis starts at {lo:.2f} so differences are visible (0.5 = random guessing).")
+
+        st.markdown("##### All metrics (test set)")
+        st.dataframe(combined.style.format("{:.3f}", na_rep="–"), width="stretch")
+        if same_test:
+            st.caption("Every model is scored on the same held-out test flights (same 80/20 split), so the "
+                       "columns are directly comparable. Accuracy, precision, recall and F1 use a 0.5 "
+                       "threshold on class-weighted scores, as above.")
+        else:
+            st.caption("⚠️ The weather models were trained on a different set of flights from the original "
+                       "models, so their test sets differ and only the weather models are shown here.")
 
 # =========================================================================== EXPLORE
 with tab_explore:
