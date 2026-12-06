@@ -1336,7 +1336,7 @@
    1.0
   ]
  },
- "model_file": "xgb_d8.ubj.xz",
+ "model_file": "xgb_d8.json.xz",
  "n_trees": 1994,
  "xgboost_version": "3.4.1",
  "n_flights": 6965267,

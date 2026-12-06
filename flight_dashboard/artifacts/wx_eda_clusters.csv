@@ -1,0 +1,6 @@
+cluster,average_delay,median_delay,number_of_flights,origin_wx_thunderstorm,origin_wx_snow,origin_wx_freezing_precip,origin_wx_fog,origin_wx_rain
+0,70.34,41.0,1284739,0.0,0.0,0.0,0.0,0.0
+1,84.97,50.0,120638,25.72,0.0,0.0,0.0,91.52
+2,138.75,78.0,2466,0.0,45.17,100.0,55.27,40.96
+3,102.83,55.0,9107,3.41,8.03,0.0,100.0,11.32
+4,94.82,51.0,17816,0.01,100.0,0.0,0.0,6.53

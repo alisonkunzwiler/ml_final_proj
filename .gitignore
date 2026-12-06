@@ -2,3 +2,5 @@ data/
 .ipynb_checkpoints/
 __pycache__/
 .DS_Store
+weather_2024_with_airports.parquet
+weather_2024.parquet

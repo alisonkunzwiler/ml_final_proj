@@ -3,7 +3,7 @@
 Run this at the END of the notebook (see README.md for the exact cell). It writes
 small files to ./artifacts so the app never needs the 7M-row parquet or any retraining:
 
-    artifacts/xgb_d8.ubj.xz       the fitted depth-8 XGBoost booster (UBJSON, lzma-compressed)
+    artifacts/xgb_d8.json.xz      the fitted depth-8 XGBoost booster (XGBoost JSON, lzma-compressed)
     artifacts/meta.json           feature list, categories, calibration, metrics, ROC, importance
     artifacts/routes.csv          valid carrier/origin/dest combos + typical distance & scheduled time
     artifacts/eda_*.csv           pre-aggregated delay rates for the explore tab
@@ -20,12 +20,12 @@ from sklearn.isotonic import IsotonicRegression
 from sklearn.metrics import roc_curve
 
 CAT_COLS = ["op_unique_carrier", "origin", "dest"]
-MODEL_FILE = "xgb_d8.ubj.xz"
+MODEL_FILE = "xgb_d8.json.xz"
 
 
 def _compressed_model(booster) -> bytes:
-    """Booster -> lzma-compressed UBJSON bytes. Lossless; a depth-8 tree shrinks ~9x."""
-    return lzma.compress(bytes(booster.save_raw("ubj")), preset=9 | lzma.PRESET_EXTREME)
+    """Booster -> lzma-compressed XGBoost JSON bytes. Lossless; the depth-8 model shrinks ~8x."""
+    return lzma.compress(bytes(booster.save_raw("json")), preset=9 | lzma.PRESET_EXTREME)
 
 
 def _rate(df: pd.DataFrame, by, min_flights: int = 0) -> pd.DataFrame:
@@ -49,7 +49,7 @@ def export_artifacts(
     airport_table: pd.DataFrame,
     out_dir: str | Path = "artifacts",
     n_trees: int | None = None,
-    max_mb: float = 95.0,
+    max_mb: float = 45.0,
     delay_definition: str = "arrived 15+ minutes late",
 ) -> None:
     """
@@ -63,7 +63,7 @@ def export_artifacts(
     model_table    the 3-model comparison table (columns = models, rows = metrics)
     airport_table  the airport one-hot / size bins / none comparison table
     n_trees        optionally keep only the first N trees
-    max_mb         size limit for the model file (GitHub rejects files over 100 MB). The model is
+    max_mb         size limit for the model file (GitHub warns over 50 MB and rejects over 100 MB). The model is
                    saved lzma-compressed, which is lossless and normally enough on its own; if it is
                    still too big, trailing trees are dropped until it fits and the AUC cost is printed.
     """
@@ -85,9 +85,10 @@ def export_artifacts(
         blob = _compressed_model(booster[:n_keep])
     booster = booster[:n_keep]
     (out / MODEL_FILE).write_bytes(blob)
-    (out / "xgb_d8.ubj").unlink(missing_ok=True)  # remove an uncompressed copy from an older export
+    for old in ("xgb_d8.ubj", "xgb_d8.ubj.xz"):  # remove UBJSON copies from older exports
+        (out / old).unlink(missing_ok=True)
     print(f"Model: {n_keep} of {total} trees, {len(blob) / 1e6:.1f} MB compressed "
-          f"({len(booster.save_raw('ubj')) / 1e6:.0f} MB uncompressed) -> {out / MODEL_FILE}")
+          f"({len(booster.save_raw('json')) / 1e6:.0f} MB uncompressed) -> {out / MODEL_FILE}")
     if n_keep < total and n_trees is None:
         dv = lambda b: b.predict(xgb.DMatrix(X_val[xgb_features], enable_categorical=True))
         full_auc = roc_auc_score(y_val, dv(xgb_model.get_booster()[:total]))

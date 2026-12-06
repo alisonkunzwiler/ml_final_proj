@@ -1,0 +1,53 @@
+side,variable,bin,flights,delay_rate,weather_delay_rate,order
+origin,Wind speed,0–5 mph,1800162,0.17304,0.00943,0
+origin,Wind speed,5–10,2527144,0.20489,0.01159,1
+origin,Wind speed,10–15,1887537,0.22803,0.0143,2
+origin,Wind speed,15–20,519534,0.24404,0.01841,3
+origin,Wind speed,20–25,158043,0.26302,0.02309,4
+origin,Wind speed,25+ mph,52365,0.34156,0.04146,5
+origin,Visibility,< 1 mi,82423,0.35195,0.06428,0
+origin,Visibility,1–3,152905,0.32215,0.0553,1
+origin,Visibility,3–5,52845,0.27859,0.04332,2
+origin,Visibility,5–9.5,527221,0.23128,0.02541,3
+origin,Visibility,10 mi (clear),6129391,0.20084,0.00966,4
+origin,Cloud ceiling,< 500 ft,161437,0.25626,0.02801,0
+origin,Cloud ceiling,500–1k,180956,0.24851,0.02626,1
+origin,Cloud ceiling,1k–3k,664901,0.23368,0.02425,2
+origin,Cloud ceiling,3k–10k,996571,0.23604,0.0217,3
+origin,Cloud ceiling,10k+ ft,1319119,0.22118,0.012,4
+origin,Temperature,< 20°F,68797,0.32536,0.05891,0
+origin,Temperature,20–32,208831,0.25175,0.02794,1
+origin,Temperature,32–50,1152744,0.16712,0.00875,2
+origin,Temperature,50–70,2604057,0.18095,0.00935,3
+origin,Temperature,70–90,2544268,0.23622,0.0154,4
+origin,Temperature,90+°F,366088,0.28995,0.01406,5
+origin,Precipitation,No precip,6191010,0.20065,0.00963,0
+origin,Precipitation,≤ 0.1 in/h,265518,0.33902,0.05426,1
+origin,Precipitation,0.1–0.25,41087,0.41943,0.1057,2
+origin,Precipitation,> 0.25 in/h,22008,0.59156,0.23946,3
+dest,Wind speed,0–5 mph,1796960,0.17383,0.00992,0
+dest,Wind speed,5–10,2530537,0.20337,0.01193,1
+dest,Wind speed,10–15,1890403,0.22806,0.01427,2
+dest,Wind speed,15–20,518922,0.24618,0.01687,3
+dest,Wind speed,20–25,157177,0.26905,0.02123,4
+dest,Wind speed,25+ mph,51847,0.34905,0.03067,5
+dest,Visibility,< 1 mi,79920,0.2874,0.03888,0
+dest,Visibility,1–3,151168,0.28927,0.02957,1
+dest,Visibility,3–5,51515,0.24934,0.02201,2
+dest,Visibility,5–9.5,518060,0.22064,0.01671,3
+dest,Visibility,10 mi (clear),6145183,0.2038,0.01161,4
+dest,Cloud ceiling,< 500 ft,159201,0.24021,0.02496,0
+dest,Cloud ceiling,500–1k,179499,0.23489,0.01831,1
+dest,Cloud ceiling,1k–3k,665443,0.23127,0.01768,2
+dest,Cloud ceiling,3k–10k,998252,0.23811,0.01659,3
+dest,Cloud ceiling,10k+ ft,1301789,0.21935,0.01302,4
+dest,Temperature,< 20°F,68622,0.29587,0.03701,0
+dest,Temperature,20–32,206462,0.2117,0.01859,1
+dest,Temperature,32–50,1143939,0.17156,0.0105,2
+dest,Temperature,50–70,2609747,0.18643,0.00993,3
+dest,Temperature,70–90,2552249,0.23275,0.01482,4
+dest,Temperature,90+°F,364827,0.28894,0.01794,5
+dest,Precipitation,No precip,6190952,0.20275,0.01176,0
+dest,Precipitation,≤ 0.1 in/h,263582,0.30312,0.02666,1
+dest,Precipitation,0.1–0.25,40525,0.36553,0.03948,2
+dest,Precipitation,> 0.25 in/h,22885,0.45938,0.06524,3

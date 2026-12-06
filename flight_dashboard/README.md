@@ -44,15 +44,38 @@ export_artifacts(
 )
 ```
 
-**Model file size.** The depth-8 model (~2,000 trees) is about 115 MB as plain UBJSON, which is over
-GitHub's 100 MB file limit. The export therefore writes `artifacts/xgb_d8.ubj.xz`: the same UBJSON,
-lzma-compressed. This is lossless (predictions are identical) and shrinks the file about 8x, to
-about 14 MB. The app decompresses it in memory when it starts. As a safety net, if the
-compressed file would still exceed `max_mb` (default 95), the export drops trailing trees until it
-fits and prints the validation-AUC cost. `n_trees=` lets you cap the tree count yourself.
+**Model file format and size.** Models are saved in XGBoost's JSON format (no UBJSON). The depth-8
+model (~2,000 trees) is about 128 MB as plain JSON, which is over GitHub's 100 MB file limit, so the
+export writes `artifacts/xgb_d8.json.xz`: the same JSON, lzma-compressed. This is lossless (predictions
+are identical) and shrinks the file about 8x, to about 16 MB. The app decompresses it in memory when it
+starts. As a safety net, if the compressed file would exceed `max_mb` (default 45, below GitHub's 50 MB
+warning), the export drops trailing trees until it fits and prints the validation-AUC cost. `n_trees=`
+lets you cap the tree count yourself.
 
 The export prints the tree count and file size, for example
-`Model: 1994 of 1994 trees, 13.8 MB compressed (114 MB uncompressed)`.
+`Model: 1994 of 1994 trees, 16.1 MB compressed (128 MB uncompressed)`.
+
+## 1b. Export the weather model (Predict with weather tab)
+
+The **Predict with weather** tab and the weather section of **Explore the data** use a second model:
+the same depth-8 XGBoost on the same flight features, **plus** the weather reported at the origin and
+destination (thunderstorm / rain / snow / fog / freezing-precip flags, wind, visibility, cloud ceiling,
+precipitation, temperature; latest report up to 3 h before scheduled departure). Until it is exported,
+those sections show these instructions and the rest of the dashboard works as before.
+
+Run `modeling_weather.ipynb` through the weather join and K-means cells, then its last cell
+("Export weather model for the dashboard"). Unlike the original export, this one **trains** the model:
+
+```python
+import sys; sys.path.insert(0, "flight_dashboard")
+from export_weather_artifacts import export_weather_artifacts
+export_weather_artifacts(df, out_dir="flight_dashboard/artifacts", cluster_summary=cluster_summary)
+```
+
+It writes `xgb_d8_weather.json.xz`, `weather_meta.json`, `weather_typical.csv`, `weather_condition.csv`
+and `wx_eda_*.csv`. It uses the same split as `modeling.ipynb` and, when the frame has the same number of
+flights as the original export, scores the original model on the same test set for a fair
+"without vs. with weather" comparison. Pass `sample=200_000` for a quick trial run.
 
 ## 2. Run locally
 
